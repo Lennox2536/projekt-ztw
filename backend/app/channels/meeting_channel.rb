@@ -14,6 +14,7 @@ class MeetingChannel < ApplicationCable::Channel
   def joined(_data)
     record_join
     broadcast_presence("joined")
+    transmit_existing_participants
   end
 
   def signal(data)
@@ -42,6 +43,20 @@ class MeetingChannel < ApplicationCable::Channel
     @meeting.meeting_participants.find_by(user: current_user)&.leave!
   rescue => e
     Rails.logger.error "MeetingChannel#unsubscribed record_leave: #{e.class}: #{e.message}"
+  end
+
+  def transmit_existing_participants
+    existing = @meeting.meeting_participants
+      .where(status: "joined")
+      .where.not(user_id: current_user.id)
+      .includes(:user)
+    transmit({
+      type:         "presence",
+      event:        "existing_participants",
+      participants: existing.map { |p| { user_id: p.user_id, user_name: p.user.name, avatar_url: p.user.avatar_url } }
+    })
+  rescue => e
+    Rails.logger.error "MeetingChannel#transmit_existing_participants: #{e.class}: #{e.message}"
   end
 
   def broadcast_presence(event)

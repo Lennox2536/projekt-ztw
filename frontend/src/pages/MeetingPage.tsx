@@ -15,7 +15,7 @@ export default function MeetingPage() {
   const navigate          = useNavigate();
   const consumer          = useActionCable();
 
-  const [participants, setParticipants] = useState<string[]>([]);
+  const [participants, setParticipants] = useState<{ id: string; name: string }[]>([]);
   const [isInitiator,  setIsInitiator]  = useState(false);
   const [iceServers,   setIceServers]   = useState<IceServer[]>([]);
 
@@ -59,15 +59,19 @@ export default function MeetingPage() {
 
         received(rawMsg: CableMessage) {
           if (rawMsg.type === "presence") {
+            if (rawMsg.event === "existing_participants") {
+              setParticipants(rawMsg.participants.map((p) => ({ id: p.user_id, name: p.user_name })));
+              return;
+            }
             if (rawMsg.event === "joined" && rawMsg.user_id !== user.id) {
               setParticipants((prev) => {
-                const updated = [...new Set([...prev, rawMsg.user_id])];
+                if (prev.some((p) => p.id === rawMsg.user_id)) return prev;
                 if (prev.length === 0) setIsInitiator(true);
-                return updated;
+                return [...prev, { id: rawMsg.user_id, name: rawMsg.user_name }];
               });
             }
             if (rawMsg.event === "left") {
-              setParticipants((prev) => prev.filter((id) => id !== rawMsg.user_id));
+              setParticipants((prev) => prev.filter((p) => p.id !== rawMsg.user_id));
               setIsInitiator(false);
             }
           }
@@ -79,7 +83,9 @@ export default function MeetingPage() {
           ) {
             if (rawMsg.from_user_id !== user.id) {
               setParticipants((prev) =>
-                prev.includes(rawMsg.from_user_id) ? prev : [...prev, rawMsg.from_user_id]
+                prev.some((p) => p.id === rawMsg.from_user_id)
+                  ? prev
+                  : [...prev, { id: rawMsg.from_user_id, name: "Unknown" }]
               );
               handleSignalRef.current(rawMsg);
             }
@@ -131,8 +137,8 @@ export default function MeetingPage() {
       <div className="flex-1 relative flex items-center justify-center p-4">
         <div className="w-full max-w-3xl">
           <VideoTile
-            stream={remoteStream}
-            label={participants.length > 0 ? "Remote" : "Waiting for other participant…"}
+            stream={participants.length > 0 ? remoteStream : null}
+            label={participants.length > 0 ? participants[0].name : "Waiting for other participant…"}
             muted={false}
           />
         </div>

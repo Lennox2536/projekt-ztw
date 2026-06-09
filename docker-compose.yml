@@ -32,8 +32,6 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-      # Use host network during build so bundle install can reach rubygems.org
-      network: host
     restart: unless-stopped
     env_file: .env
     environment:

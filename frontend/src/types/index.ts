@@ -18,7 +18,8 @@ export interface Meeting {
 // ── Action Cable message shapes ───────────────────────────────────────────────
 
 export type CableMessage =
-  | { type: "presence";      event: "joined" | "left"; user_id: string; user_name: string; avatar_url: string | null }
+  | { type: "presence"; event: "joined" | "left";          user_id: string; user_name: string; avatar_url: string | null }
+  | { type: "presence"; event: "existing_participants";    participants: { user_id: string; user_name: string; avatar_url: string | null }[] }
   | { type: "offer";         payload: RTCSessionDescriptionInit; from_user_id: string }
   | { type: "answer";        payload: RTCSessionDescriptionInit; from_user_id: string }
   | { type: "ice_candidate"; payload: RTCIceCandidateInit;       from_user_id: string }
