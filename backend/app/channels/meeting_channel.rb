@@ -17,6 +17,17 @@ class MeetingChannel < ApplicationCable::Channel
     transmit_existing_participants
   end
 
+  def kick(data)
+    return unless @meeting.host_id == current_user.id
+    target = @meeting.meeting_participants.find_by(user_id: data["user_id"], status: "joined")
+    return unless target
+    target.kick!
+    ActionCable.server.broadcast("meeting:#{@meeting.id}", {
+      type:    "kicked",
+      user_id: data["user_id"]
+    })
+  end
+
   def signal(data)
     return unless %w[offer answer ice_candidate].include?(data["type"])
 

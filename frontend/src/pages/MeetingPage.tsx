@@ -7,7 +7,7 @@ import { useActionCable }  from "../hooks/useActionCable";
 import { api }             from "../lib/api";
 import VideoTile           from "../components/VideoTile";
 import Controls            from "../components/Controls";
-import type { CableMessage, IceServer } from "../types";
+import type { CableMessage, IceServer, Meeting } from "../types";
 
 export default function MeetingPage() {
   const { id: meetingId } = useParams<{ id: string }>();
@@ -18,6 +18,8 @@ export default function MeetingPage() {
   const [participants, setParticipants] = useState<{ id: string; name: string }[]>([]);
   const [isInitiator,  setIsInitiator]  = useState(false);
   const [iceServers,   setIceServers]   = useState<IceServer[]>([]);
+  const [meeting,      setMeeting]      = useState<Meeting | null>(null);
+  const [sessionKey,   setSessionKey]   = useState(0);
 
   const subRef = useRef<ReturnType<typeof consumer.subscriptions.create> | null>(null);
 
@@ -25,6 +27,10 @@ export default function MeetingPage() {
     api.get<{ ice_servers: IceServer[] }>("/ice_servers")
       .then((r) => setIceServers(r.ice_servers));
   }, []);
+
+  useEffect(() => {
+    if (meetingId) api.get<Meeting>(`/meetings/${meetingId}`).then(setMeeting);
+  }, [meetingId]);
 
   const { stream: localStream, audioEnabled, videoEnabled, error: mediaError, toggleAudio, toggleVideo, stopAll } =
     useMediaDevices();
@@ -37,6 +43,7 @@ export default function MeetingPage() {
     localStream,
     iceServers,
     isInitiator,
+    sessionKey,
     onSignal: sendSignal,
   });
 
@@ -73,6 +80,7 @@ export default function MeetingPage() {
             if (rawMsg.event === "left") {
               setParticipants((prev) => prev.filter((p) => p.id !== rawMsg.user_id));
               setIsInitiator(false);
+              setSessionKey((k) => k + 1);
             }
           }
 
@@ -88,6 +96,17 @@ export default function MeetingPage() {
                   : [...prev, { id: rawMsg.from_user_id, name: "Unknown" }]
               );
               handleSignalRef.current(rawMsg);
+            }
+          }
+
+          if (rawMsg.type === "kicked") {
+            if (rawMsg.user_id === user.id) {
+              stopAll();
+              navigate("/dashboard?error=kicked");
+            } else {
+              setParticipants((prev) => prev.filter((p) => p.id !== rawMsg.user_id));
+              setIsInitiator(false);
+              setSessionKey((k) => k + 1);
             }
           }
 
@@ -135,12 +154,20 @@ export default function MeetingPage() {
   return (
     <div className="h-screen bg-slate-900 flex flex-col overflow-hidden">
       <div className="flex-1 relative flex items-center justify-center p-4">
-        <div className="w-full max-w-3xl">
+        <div className="w-full max-w-3xl relative group">
           <VideoTile
             stream={participants.length > 0 ? remoteStream : null}
             label={participants.length > 0 ? participants[0].name : "Waiting for other participant…"}
             muted={false}
           />
+          {meeting?.host.id === user?.id && participants.length > 0 && (
+            <button
+              onClick={() => subRef.current?.perform("kick", { user_id: participants[0].id })}
+              className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1.5 rounded-lg"
+            >
+              Kick
+            </button>
+          )}
         </div>
 
         <div className="absolute bottom-6 right-6 w-48 rounded-xl overflow-hidden shadow-2xl border border-slate-700">

@@ -23,6 +23,7 @@ export type CableMessage =
   | { type: "offer";         payload: RTCSessionDescriptionInit; from_user_id: string }
   | { type: "answer";        payload: RTCSessionDescriptionInit; from_user_id: string }
   | { type: "ice_candidate"; payload: RTCIceCandidateInit;       from_user_id: string }
+  | { type: "kicked";        user_id: string }
   | { type: "meeting_ended" };
 
 export interface IceServer {

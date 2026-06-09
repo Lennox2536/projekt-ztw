@@ -5,12 +5,13 @@ interface UseWebRTCOptions {
   localStream: MediaStream | null;
   iceServers:  IceServer[];
   isInitiator: boolean;
+  sessionKey:  number;
   onSignal:    (msg: object) => void;
 }
 
 const FALLBACK_ICE: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 
-export function useWebRTC({ localStream, iceServers, isInitiator, onSignal }: UseWebRTCOptions) {
+export function useWebRTC({ localStream, iceServers, isInitiator, sessionKey, onSignal }: UseWebRTCOptions) {
   const pcRef          = useRef<RTCPeerConnection | null>(null);
   const pendingSignals = useRef<CableMessage[]>([]);
   const onSignalRef    = useRef(onSignal);
@@ -60,7 +61,7 @@ export function useWebRTC({ localStream, iceServers, isInitiator, onSignal }: Us
       setConnectionState("new");
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localStream]);
+  }, [localStream, sessionKey]);
 
   useEffect(() => {
     if (!pcRef.current || !iceServers.length) return;
@@ -71,7 +72,7 @@ export function useWebRTC({ localStream, iceServers, isInitiator, onSignal }: Us
     if (!isInitiator || !pcRef.current) return;
     if (pcRef.current.signalingState !== "stable") return;
     sendOffer(pcRef.current, onSignalRef);
-  }, [isInitiator]);
+  }, [isInitiator, sessionKey]);
 
   const handleSignal = useCallback((msg: CableMessage) => {
     const pc = pcRef.current;

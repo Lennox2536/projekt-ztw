@@ -56,6 +56,9 @@ export default function DashboardPage() {
       {params.get("error") === "access_denied" && (
         <p className="text-red-400 text-sm mb-4">Meeting access denied.</p>
       )}
+      {params.get("error") === "kicked" && (
+        <p className="text-red-400 text-sm mb-4">You were removed from the meeting by the host.</p>
+      )}
 
       {/* Create meeting */}
       <form onSubmit={createMeeting} className="flex gap-3 mb-8">
