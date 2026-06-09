@@ -7,7 +7,9 @@ import { useActionCable }  from "../hooks/useActionCable";
 import { api }             from "../lib/api";
 import VideoTile           from "../components/VideoTile";
 import Controls            from "../components/Controls";
+import ChatPanel           from "../components/ChatPanel";
 import type { CableMessage, IceServer, Meeting } from "../types";
+import type { ChatMessage } from "../components/ChatPanel";
 
 export default function MeetingPage() {
   const { id: meetingId } = useParams<{ id: string }>();
@@ -20,6 +22,7 @@ export default function MeetingPage() {
   const [iceServers,   setIceServers]   = useState<IceServer[]>([]);
   const [meeting,      setMeeting]      = useState<Meeting | null>(null);
   const [sessionKey,   setSessionKey]   = useState(0);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   const subRef = useRef<ReturnType<typeof consumer.subscriptions.create> | null>(null);
 
@@ -99,6 +102,10 @@ export default function MeetingPage() {
             }
           }
 
+          if (rawMsg.type === "chat") {
+            setChatMessages((prev) => [...prev, rawMsg]);
+          }
+
           if (rawMsg.type === "kicked") {
             if (rawMsg.user_id === user.id) {
               stopAll();
@@ -153,6 +160,7 @@ export default function MeetingPage() {
 
   return (
     <div className="h-screen bg-slate-900 flex flex-col overflow-hidden">
+      <div className="flex-1 flex overflow-hidden">
       <div className="flex-1 relative flex items-center justify-center p-4">
         <div className="w-full max-w-3xl relative group">
           <VideoTile
@@ -179,6 +187,13 @@ export default function MeetingPage() {
             {connectionState}
           </div>
         )}
+      </div>
+
+      <ChatPanel
+        messages={chatMessages}
+        currentUserId={user?.id ?? ""}
+        onSend={(message) => subRef.current?.perform("chat", { message })}
+      />
       </div>
 
       <Controls

@@ -17,6 +17,17 @@ class MeetingChannel < ApplicationCable::Channel
     transmit_existing_participants
   end
 
+  def chat(data)
+    return if data["message"].to_s.strip.empty?
+    ActionCable.server.broadcast("meeting:#{@meeting.id}", {
+      type:      "chat",
+      message:   data["message"].strip,
+      user_id:   current_user.id,
+      user_name: current_user.name,
+      sent_at:   Time.current.iso8601
+    })
+  end
+
   def kick(data)
     return unless @meeting.host_id == current_user.id
     target = @meeting.meeting_participants.find_by(user_id: data["user_id"], status: "joined")
