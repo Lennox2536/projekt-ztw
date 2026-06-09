@@ -5,6 +5,8 @@ class User < ApplicationRecord
   has_many :hosted_meetings,    class_name: "Meeting", foreign_key: :host_id, dependent: :destroy
   has_many :meeting_participants, dependent: :destroy
   has_many :meetings, through: :meeting_participants
+  has_many :sent_invites,     class_name: "Invite", foreign_key: :sender_id,    dependent: :destroy
+  has_many :received_invites, class_name: "Invite", foreign_key: :recipient_id, dependent: :destroy
 
   validates :email, presence: true, uniqueness: { case_sensitive: false }
 

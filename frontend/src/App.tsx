@@ -1,8 +1,9 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
-import LoginPage   from "./pages/LoginPage";
-import DashboardPage from "./pages/DashboardPage";
-import MeetingPage from "./pages/MeetingPage";
+import LoginPage     from "./pages/LoginPage";
+import DashboardPage  from "./pages/DashboardPage";
+import MeetingPage    from "./pages/MeetingPage";
+import CalendarPage   from "./pages/CalendarPage";
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -18,6 +19,7 @@ export default function App() {
         <Route path="/login"       element={<LoginPage />} />
         <Route path="/dashboard"   element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/meeting/:id" element={<ProtectedRoute><MeetingPage /></ProtectedRoute>} />
+        <Route path="/calendar"    element={<ProtectedRoute><CalendarPage /></ProtectedRoute>} />
         <Route path="*"            element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </AuthProvider>

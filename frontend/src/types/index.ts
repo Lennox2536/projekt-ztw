@@ -6,13 +6,22 @@ export interface User {
 }
 
 export interface Meeting {
-  id:         string;
-  title:      string;
-  status:     "scheduled" | "active" | "ended";
-  join_token: string;
-  starts_at:  string | null;
-  ended_at:   string | null;
+  id:               string;
+  title:            string;
+  status:           "scheduled" | "active" | "ended";
+  join_token:       string;
+  starts_at:        string | null;
+  ended_at:         string | null;
+  duration_minutes: number;
   host: Pick<User, "id" | "name" | "avatar_url">;
+}
+
+export interface Invite {
+  id:         string;
+  status:     "pending" | "accepted" | "declined";
+  sender:     Pick<User, "id" | "name" | "avatar_url">;
+  meeting:    Pick<Meeting, "id" | "title" | "status" | "starts_at" | "join_token" | "duration_minutes">;
+  created_at: string;
 }
 
 // ── Action Cable message shapes ───────────────────────────────────────────────

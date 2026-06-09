@@ -8,9 +8,19 @@ Rails.application.routes.draw do
     namespace :v1 do
       resource  :session,    only: %i[show destroy]
       resources :meetings,   only: %i[index create show] do
-        member { post :end }
+        member do
+          post :end
+          get  :invites
+        end
       end
-      get "ice_servers", to: "ice_servers#index"
+      resources :invites, only: %i[index create] do
+        member do
+          patch :accept
+          patch :decline
+        end
+      end
+      resources :users,   only: %i[index]
+      get "ice_servers",  to: "ice_servers#index"
     end
   end
 
