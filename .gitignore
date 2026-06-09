@@ -1,0 +1,33 @@
+# ── Environment ───────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Ruby / Rails ──────────────────────────────────────────────────────────────
+backend/.bundle/
+backend/vendor/bundle/
+backend/log/
+backend/tmp/
+backend/public/system/
+backend/storage/
+backend/*.pid
+backend/db/schema.rb
+backend/db/structure.sql
+
+# ── Node / Vite ───────────────────────────────────────────────────────────────
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# ── Docker ────────────────────────────────────────────────────────────────────
+docker-compose.override.yml
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Editor ────────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo

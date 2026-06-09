@@ -1,0 +1,20 @@
+default: &default
+  adapter: postgresql
+  host:     <%= ENV.fetch("POSTGRES_HOST", "postgres") %>
+  port:     <%= ENV.fetch("POSTGRES_PORT", "5432") %>
+  username: <%= ENV.fetch("POSTGRES_USER", "meet") %>
+  password: <%= ENV.fetch("POSTGRES_PASSWORD", "secret") %>
+  pool:     <%= ENV.fetch("RAILS_MAX_THREADS", "5") %>
+
+development:
+  <<: *default
+  url: <%= ENV["DATABASE_URL"] %>
+  database: <%= ENV.fetch("POSTGRES_DB", "meet_development") %>
+
+test:
+  <<: *default
+  database: meet_test
+
+production:
+  <<: *default
+  url: <%= ENV.fetch("DATABASE_URL") %>

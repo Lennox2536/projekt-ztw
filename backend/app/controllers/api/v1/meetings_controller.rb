@@ -1,0 +1,66 @@
+module Api
+  module V1
+    class MeetingsController < ApplicationController
+      before_action :set_meeting, only: %i[show end]
+
+      # GET /api/v1/meetings — meetings the current user hosts
+      def index
+        meetings = current_user.hosted_meetings
+          .active_or_scheduled
+          .order(created_at: :desc)
+          .limit(50)
+        render json: meetings.map { |m| meeting_json(m) }
+      end
+
+      # POST /api/v1/meetings
+      def create
+        meeting = current_user.hosted_meetings.build(meeting_params)
+        if meeting.save
+          render json: meeting_json(meeting), status: :created
+        else
+          render json: { errors: meeting.errors.full_messages }, status: :unprocessable_entity
+        end
+      end
+
+      # GET /api/v1/meetings/:id
+      def show
+        render json: meeting_json(@meeting)
+      end
+
+      # POST /api/v1/meetings/:id/end
+      def end
+        return render json: { error: "Forbidden" }, status: :forbidden unless @meeting.host_id == current_user.id
+
+        @meeting.update!(status: "ended", ended_at: Time.current)
+        ActionCable.server.broadcast("meeting:#{@meeting.id}", { type: "meeting_ended" })
+        render json: meeting_json(@meeting)
+      end
+
+      private
+
+      def set_meeting
+        @meeting = Meeting.find(params[:id])
+      end
+
+      def meeting_params
+        params.require(:meeting).permit(:title, :starts_at)
+      end
+
+      def meeting_json(m)
+        {
+          id:         m.id,
+          title:      m.title,
+          status:     m.status,
+          join_token: m.join_token,
+          starts_at:  m.starts_at,
+          ended_at:   m.ended_at,
+          host: {
+            id:         m.host.id,
+            name:       m.host.name,
+            avatar_url: m.host.avatar_url
+          }
+        }
+      end
+    end
+  end
+end

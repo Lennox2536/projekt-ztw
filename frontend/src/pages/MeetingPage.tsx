@@ -1,0 +1,160 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useAuth }         from "../contexts/AuthContext";
+import { useMediaDevices } from "../hooks/useMediaDevices";
+import { useWebRTC }       from "../hooks/useWebRTC";
+import { useActionCable }  from "../hooks/useActionCable";
+import { api }             from "../lib/api";
+import VideoTile           from "../components/VideoTile";
+import Controls            from "../components/Controls";
+import type { CableMessage, IceServer } from "../types";
+
+export default function MeetingPage() {
+  const { id: meetingId } = useParams<{ id: string }>();
+  const { user }          = useAuth();
+  const navigate          = useNavigate();
+  const consumer          = useActionCable();
+
+  const [participants, setParticipants] = useState<string[]>([]);
+  const [isInitiator,  setIsInitiator]  = useState(false);
+  const [iceServers,   setIceServers]   = useState<IceServer[]>([]);
+
+  const subRef = useRef<ReturnType<typeof consumer.subscriptions.create> | null>(null);
+
+  useEffect(() => {
+    api.get<{ ice_servers: IceServer[] }>("/ice_servers")
+      .then((r) => setIceServers(r.ice_servers));
+  }, []);
+
+  const { stream: localStream, audioEnabled, videoEnabled, error: mediaError, toggleAudio, toggleVideo, stopAll } =
+    useMediaDevices();
+
+  const sendSignal = useCallback((msg: object) => {
+    subRef.current?.perform("signal", msg);
+  }, []);
+
+  const { remoteStream, connectionState, handleSignal } = useWebRTC({
+    localStream,
+    iceServers,
+    isInitiator,
+    onSignal: sendSignal,
+  });
+
+  const handleSignalRef = useRef(handleSignal);
+  useEffect(() => { handleSignalRef.current = handleSignal; });
+
+  useEffect(() => {
+    if (!meetingId || !user) return;
+
+    const sub = consumer.subscriptions.create(
+      { channel: "MeetingChannel", meeting_id: meetingId },
+      {
+        connected() {
+          sub.perform("joined", {});
+        },
+
+        rejected() {
+          navigate("/dashboard?error=access_denied");
+        },
+
+        received(rawMsg: CableMessage) {
+          if (rawMsg.type === "presence") {
+            if (rawMsg.event === "joined" && rawMsg.user_id !== user.id) {
+              setParticipants((prev) => {
+                const updated = [...new Set([...prev, rawMsg.user_id])];
+                if (prev.length === 0) setIsInitiator(true);
+                return updated;
+              });
+            }
+            if (rawMsg.event === "left") {
+              setParticipants((prev) => prev.filter((id) => id !== rawMsg.user_id));
+              setIsInitiator(false);
+            }
+          }
+
+          if (
+            rawMsg.type === "offer" ||
+            rawMsg.type === "answer" ||
+            rawMsg.type === "ice_candidate"
+          ) {
+            if (rawMsg.from_user_id !== user.id) {
+              setParticipants((prev) =>
+                prev.includes(rawMsg.from_user_id) ? prev : [...prev, rawMsg.from_user_id]
+              );
+              handleSignalRef.current(rawMsg);
+            }
+          }
+
+          if (rawMsg.type === "meeting_ended") {
+            stopAll();
+            navigate("/dashboard");
+          }
+        },
+      }
+    );
+
+    subRef.current = sub;
+    return () => {
+      sub.unsubscribe();
+      subRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meetingId, user?.id]);
+
+  function leaveMeeting() {
+    stopAll();
+    subRef.current?.unsubscribe();
+    navigate("/dashboard");
+  }
+
+  if (mediaError) {
+    const cameraInUse = mediaError.toLowerCase().includes("could not start");
+    return (
+      <div className="flex items-center justify-center h-screen bg-slate-900">
+        <div className="text-center max-w-sm px-4">
+          <p className="text-red-400 mb-2 font-medium">
+            {cameraInUse ? "Camera in use or unavailable" : "Camera/microphone access denied"}
+          </p>
+          <p className="text-slate-400 text-sm mb-4">{mediaError}</p>
+          {cameraInUse && (
+            <p className="text-slate-500 text-xs">
+              Close other apps using your camera (Zoom, Teams, another tab) and refresh.
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen bg-slate-900 flex flex-col overflow-hidden">
+      <div className="flex-1 relative flex items-center justify-center p-4">
+        <div className="w-full max-w-3xl">
+          <VideoTile
+            stream={remoteStream}
+            label={participants.length > 0 ? "Remote" : "Waiting for other participant…"}
+            muted={false}
+          />
+        </div>
+
+        <div className="absolute bottom-6 right-6 w-48 rounded-xl overflow-hidden shadow-2xl border border-slate-700">
+          <VideoTile stream={localStream} label={user?.name ?? "You"} muted={true} />
+        </div>
+
+        {connectionState !== "connected" && remoteStream && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-yellow-600 text-xs px-3 py-1 rounded-full">
+            {connectionState}
+          </div>
+        )}
+      </div>
+
+      <Controls
+        audioEnabled={audioEnabled}
+        videoEnabled={videoEnabled}
+        onToggleAudio={toggleAudio}
+        onToggleVideo={toggleVideo}
+        onLeave={leaveMeeting}
+      />
+    </div>
+  );
+}
