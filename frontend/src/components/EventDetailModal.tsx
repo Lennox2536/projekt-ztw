@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 
@@ -19,7 +19,8 @@ interface MeetingInvitee {
 
 interface Props {
   event:   CalendarEvent;
-  rect:    DOMRect;
+  x:       number;
+  y:       number;
   onClose: () => void;
 }
 
@@ -37,10 +38,12 @@ function formatDuration(minutes: number) {
 }
 
 const POPOVER_W = 288;
-const POPOVER_MAX_H = 480;
+const GAP = 12;
 
-export default function EventDetailModal({ event, rect, onClose }: Props) {
+export default function EventDetailModal({ event, x, y, onClose }: Props) {
   const navigate = useNavigate();
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [invitees, setInvitees] = useState<MeetingInvitee[]>([]);
   const [loading,  setLoading]  = useState(true);
 
@@ -50,12 +53,21 @@ export default function EventDetailModal({ event, rect, onClose }: Props) {
       .finally(() => setLoading(false));
   }, [event.meetingId]);
 
-  let left = rect.right + 8;
-  if (left + POPOVER_W > window.innerWidth - 8) left = rect.left - POPOVER_W - 8;
-  left = Math.max(8, left);
+  useEffect(() => {
+    if (!popoverRef.current) return;
+    const h = popoverRef.current.offsetHeight;
+    const w = popoverRef.current.offsetWidth;
 
-  let top = rect.top;
-  if (top + POPOVER_MAX_H > window.innerHeight - 8) top = Math.max(8, window.innerHeight - POPOVER_MAX_H - 8);
+    let left = x + GAP;
+    if (left + w > window.innerWidth - 8) left = x - w - GAP;
+    left = Math.max(8, left);
+
+    let top = y + GAP;
+    if (top + h > window.innerHeight - 8) top = y - h - GAP;
+    top = Math.max(8, top);
+
+    setPos({ left, top });
+  }, [x, y, loading]);
 
   const dateStr = event.starts_at.toLocaleDateString([], {
     weekday: "long", month: "long", day: "numeric", year: "numeric",
@@ -66,8 +78,14 @@ export default function EventDetailModal({ event, rect, onClose }: Props) {
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
       <div
+        ref={popoverRef}
         className="fixed z-50 bg-slate-800 rounded-xl shadow-2xl border border-slate-700 flex flex-col overflow-hidden"
-        style={{ left, top, width: POPOVER_W, maxHeight: POPOVER_MAX_H }}
+        style={{
+          width: POPOVER_W,
+          left:       pos ? pos.left : x + GAP,
+          top:        pos ? pos.top  : y + GAP,
+          visibility: pos ? "visible" : "hidden",
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between px-4 pt-4 pb-3 border-b border-slate-700 shrink-0">

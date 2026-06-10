@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 interface MediaState {
-  stream:       MediaStream | null;
-  audioEnabled: boolean;
-  videoEnabled: boolean;
-  error:        string | null;
-  toggleAudio:  () => void;
-  toggleVideo:  () => void;
-  stopAll:      () => void;
+  stream:        MediaStream | null;
+  audioEnabled:  boolean;
+  videoEnabled:  boolean;
+  error:         string | null;
+  toggleAudio:   () => void;
+  toggleVideo:   () => void;
+  disableAudio:  () => void;
+  stopAll:       () => void;
 }
 
 export function useMediaDevices(): MediaState {
@@ -50,6 +51,13 @@ export function useMediaDevices(): MediaState {
     setAudioEnabled(track.enabled);
   }, []);
 
+  const disableAudio = useCallback(() => {
+    const track = streamRef.current?.getAudioTracks()[0];
+    if (!track) return;
+    track.enabled = false;
+    setAudioEnabled(false);
+  }, []);
+
   const toggleVideo = useCallback(() => {
     const track = streamRef.current?.getVideoTracks()[0];
     if (!track) return;
@@ -63,5 +71,5 @@ export function useMediaDevices(): MediaState {
     setStream(null);
   }, []);
 
-  return { stream, audioEnabled, videoEnabled, error, toggleAudio, toggleVideo, stopAll };
+  return { stream, audioEnabled, videoEnabled, error, toggleAudio, toggleVideo, disableAudio, stopAll };
 }

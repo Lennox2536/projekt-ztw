@@ -17,14 +17,20 @@ export default function MeetingPage() {
   const navigate          = useNavigate();
   const consumer          = useActionCable();
 
-  const [participants, setParticipants] = useState<{ id: string; name: string }[]>([]);
-  const [isInitiator,  setIsInitiator]  = useState(false);
-  const [iceServers,   setIceServers]   = useState<IceServer[]>([]);
-  const [meeting,      setMeeting]      = useState<Meeting | null>(null);
-  const [sessionKey,   setSessionKey]   = useState(0);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [participants,   setParticipants]   = useState<{ id: string; name: string }[]>([]);
+  const [isInitiator,    setIsInitiator]    = useState(false);
+  const [iceServers,     setIceServers]     = useState<IceServer[]>([]);
+  const [meeting,        setMeeting]        = useState<Meeting | null>(null);
+  const [sessionKey,     setSessionKey]     = useState(0);
+  const [chatMessages,   setChatMessages]   = useState<ChatMessage[]>([]);
+  const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
+  const [muteLocked,   setMuteLocked]   = useState(false);
+  const [elapsed,      setElapsed]      = useState("00:00");
 
-  const subRef = useRef<ReturnType<typeof consumer.subscriptions.create> | null>(null);
+  const subRef          = useRef<ReturnType<typeof consumer.subscriptions.create> | null>(null);
+  const joinedAtRef     = useRef<number | null>(null);
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  const isHostRef       = useRef(false);
 
   useEffect(() => {
     api.get<{ ice_servers: IceServer[] }>("/ice_servers")
@@ -32,17 +38,31 @@ export default function MeetingPage() {
   }, []);
 
   useEffect(() => {
-    if (meetingId) api.get<Meeting>(`/meetings/${meetingId}`).then(setMeeting);
+    if (meetingId) api.get<Meeting>(`/meetings/${meetingId}`).then((m) => {
+      setMeeting(m);
+      isHostRef.current = m.host.id === user?.id;
+    });
   }, [meetingId]);
 
-  const { stream: localStream, audioEnabled, videoEnabled, error: mediaError, toggleAudio, toggleVideo, stopAll } =
+  const { stream: localStream, audioEnabled, videoEnabled, error: mediaError, toggleAudio, toggleVideo, disableAudio, stopAll } =
     useMediaDevices();
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!joinedAtRef.current) return;
+      const s = Math.floor((Date.now() - joinedAtRef.current) / 1000);
+      const mm = String(Math.floor(s / 60)).padStart(2, "0");
+      const ss = String(s % 60).padStart(2, "0");
+      setElapsed(`${mm}:${ss}`);
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const sendSignal = useCallback((msg: object) => {
     subRef.current?.perform("signal", msg);
   }, []);
 
-  const { remoteStream, connectionState, handleSignal } = useWebRTC({
+  const { remoteStream, connectionState, handleSignal, replaceVideoTrack } = useWebRTC({
     localStream,
     iceServers,
     isInitiator,
@@ -61,6 +81,7 @@ export default function MeetingPage() {
       {
         connected() {
           sub.perform("joined", {});
+          joinedAtRef.current = Date.now();
         },
 
         rejected() {
@@ -117,6 +138,22 @@ export default function MeetingPage() {
             }
           }
 
+          if (rawMsg.type === "meeting_state") {
+            if (rawMsg.mute_locked && !isHostRef.current) {
+              disableAudio();
+              setMuteLocked(true);
+            }
+          }
+
+          if (rawMsg.type === "host_mute_all") {
+            setMuteLocked(true);
+            if (!isHostRef.current) disableAudio();
+          }
+
+          if (rawMsg.type === "host_unmute_all") {
+            setMuteLocked(false);
+          }
+
           if (rawMsg.type === "meeting_ended") {
             stopAll();
             navigate("/dashboard");
@@ -133,7 +170,30 @@ export default function MeetingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meetingId, user?.id]);
 
+  async function startScreenShare() {
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const track = stream.getVideoTracks()[0];
+      track.onended = () => stopScreenShare();
+      replaceVideoTrack(track);
+      screenStreamRef.current = stream;
+      setScreenStream(stream);
+      subRef.current?.perform("signal", { type: "screen_sharing", active: true });
+    } catch {
+      // user cancelled
+    }
+  }
+
+  function stopScreenShare() {
+    screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+    screenStreamRef.current = null;
+    setScreenStream(null);
+    replaceVideoTrack(null);
+    subRef.current?.perform("signal", { type: "screen_sharing", active: false });
+  }
+
   function leaveMeeting() {
+    stopScreenShare();
     stopAll();
     subRef.current?.unsubscribe();
     navigate("/dashboard");
@@ -179,7 +239,7 @@ export default function MeetingPage() {
         </div>
 
         <div className="absolute bottom-6 right-6 w-48 rounded-xl overflow-hidden shadow-2xl border border-slate-700">
-          <VideoTile stream={localStream} label={user?.name ?? "You"} muted={true} />
+          <VideoTile stream={screenStream ?? localStream} label={user?.name ?? "You"} muted={true} />
         </div>
 
         {connectionState !== "connected" && remoteStream && (
@@ -199,8 +259,15 @@ export default function MeetingPage() {
       <Controls
         audioEnabled={audioEnabled}
         videoEnabled={videoEnabled}
+        isScreenSharing={!!screenStream}
+        isHost={meeting?.host.id === user?.id}
+        muteLocked={muteLocked}
+        elapsed={elapsed}
         onToggleAudio={toggleAudio}
         onToggleVideo={toggleVideo}
+        onToggleScreen={screenStream ? stopScreenShare : startScreenShare}
+        onMuteAll={() => subRef.current?.perform("mute_all", {})}
+        onUnmuteAll={() => subRef.current?.perform("unmute_all", {})}
         onLeave={leaveMeeting}
       />
     </div>

@@ -108,7 +108,7 @@ export default function CalendarPage() {
   const [view,     setView]     = useState<View>("week");
   const [cursor,   setCursor]   = useState(new Date());
   const [events,   setEvents]   = useState<CalendarEvent[]>([]);
-  const [selected, setSelected] = useState<{ event: CalendarEvent; rect: DOMRect } | null>(null);
+  const [selected, setSelected] = useState<{ event: CalendarEvent; x: number; y: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -148,7 +148,7 @@ export default function CalendarPage() {
                   {day.getDate()}
                 </div>
                 <div className="space-y-0.5">
-                  {eventsOn(day).map((ev) => <EventPill key={ev.id} ev={ev} onClick={(e) => setSelected({ event: ev, rect: e.currentTarget.getBoundingClientRect() })} />)}
+                  {eventsOn(day).map((ev) => <EventPill key={ev.id} ev={ev} onClick={(e) => setSelected({ event: ev, x: e.clientX, y: e.clientY })} />)}
                 </div>
               </div>
             );
@@ -202,7 +202,7 @@ export default function CalendarPage() {
                   return (
                     <div
                       key={ev.id}
-                      onClick={(e) => setSelected({ event: ev, rect: e.currentTarget.getBoundingClientRect() })}
+                      onClick={(e) => setSelected({ event: ev, x: e.clientX, y: e.clientY })}
                       title={`${ev.title} — ${fmt(ev.starts_at)}`}
                       className={`absolute rounded px-1.5 py-0.5 text-xs cursor-pointer overflow-hidden ${
                         ev.role === "host" ? "bg-blue-600 text-white" : "bg-emerald-600 text-white"
@@ -260,7 +260,7 @@ export default function CalendarPage() {
               return (
                 <div
                   key={ev.id}
-                  onClick={(e) => setSelected({ event: ev, rect: e.currentTarget.getBoundingClientRect() })}
+                  onClick={(e) => setSelected({ event: ev, x: e.clientX, y: e.clientY })}
                   className={`absolute rounded px-2 py-1 text-sm cursor-pointer overflow-hidden ${
                     ev.role === "host" ? "bg-blue-600 text-white" : "bg-emerald-600 text-white"
                   }`}
@@ -345,7 +345,7 @@ export default function CalendarPage() {
       {view === "week"  && WeekView()}
       {view === "day"   && DayView()}
 
-      {selected && <EventDetailModal event={selected.event} rect={selected.rect} onClose={() => setSelected(null)} />}
+      {selected && <EventDetailModal event={selected.event} x={selected.x} y={selected.y} onClose={() => setSelected(null)} />}
     </div>
   );
 }

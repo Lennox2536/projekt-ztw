@@ -15,6 +15,7 @@ class MeetingChannel < ApplicationCable::Channel
     record_join
     broadcast_presence("joined")
     transmit_existing_participants
+    transmit({ type: "meeting_state", mute_locked: @meeting.mute_locked }) if @meeting.mute_locked
   end
 
   def chat(data)
@@ -26,6 +27,18 @@ class MeetingChannel < ApplicationCable::Channel
       user_name: current_user.name,
       sent_at:   Time.current.iso8601
     })
+  end
+
+  def mute_all(_data)
+    return unless @meeting.host_id == current_user.id
+    @meeting.update_column(:mute_locked, true)
+    ActionCable.server.broadcast("meeting:#{@meeting.id}", { type: "host_mute_all" })
+  end
+
+  def unmute_all(_data)
+    return unless @meeting.host_id == current_user.id
+    @meeting.update_column(:mute_locked, false)
+    ActionCable.server.broadcast("meeting:#{@meeting.id}", { type: "host_unmute_all" })
   end
 
   def kick(data)
@@ -40,7 +53,7 @@ class MeetingChannel < ApplicationCable::Channel
   end
 
   def signal(data)
-    return unless %w[offer answer ice_candidate].include?(data["type"])
+    return unless %w[offer answer ice_candidate screen_sharing].include?(data["type"])
 
     ActionCable.server.broadcast("meeting:#{@meeting.id}", {
       type:         data["type"],

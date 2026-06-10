@@ -15,11 +15,13 @@ export function useWebRTC({ localStream, iceServers, isInitiator, sessionKey, on
   const pcRef          = useRef<RTCPeerConnection | null>(null);
   const pendingSignals = useRef<CableMessage[]>([]);
   const onSignalRef    = useRef(onSignal);
+  const localStreamRef = useRef(localStream);
 
   const [remoteStream,    setRemoteStream]    = useState<MediaStream | null>(null);
   const [connectionState, setConnectionState] = useState<RTCPeerConnectionState>("new");
 
   useEffect(() => { onSignalRef.current = onSignal; });
+  useEffect(() => { localStreamRef.current = localStream; });
 
   useEffect(() => {
     if (!localStream) return;
@@ -80,7 +82,16 @@ export function useWebRTC({ localStream, iceServers, isInitiator, sessionKey, on
     processSignal(pc, msg, onSignalRef);
   }, []);
 
-  return { remoteStream, connectionState, handleSignal };
+  const replaceVideoTrack = useCallback((track: MediaStreamTrack | null) => {
+    const pc = pcRef.current;
+    if (!pc) return;
+    const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+    if (!sender) return;
+    const revert = track ?? localStreamRef.current?.getVideoTracks()[0] ?? null;
+    sender.replaceTrack(revert);
+  }, []);
+
+  return { remoteStream, connectionState, handleSignal, replaceVideoTrack };
 }
 
 function sendOffer(
