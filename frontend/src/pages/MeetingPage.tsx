@@ -17,12 +17,10 @@ export default function MeetingPage() {
   const navigate          = useNavigate();
   const consumer          = useActionCable();
 
-  const [participants,   setParticipants]   = useState<{ id: string; name: string }[]>([]);
-  const [isInitiator,    setIsInitiator]    = useState(false);
-  const [iceServers,     setIceServers]     = useState<IceServer[]>([]);
-  const [meeting,        setMeeting]        = useState<Meeting | null>(null);
-  const [sessionKey,     setSessionKey]     = useState(0);
-  const [chatMessages,   setChatMessages]   = useState<ChatMessage[]>([]);
+  const [participants, setParticipants] = useState<{ id: string; name: string }[]>([]);
+  const [iceServers,   setIceServers]   = useState<IceServer[]>([]);
+  const [meeting,      setMeeting]      = useState<Meeting | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
   const [muteLocked,   setMuteLocked]   = useState(false);
   const [elapsed,      setElapsed]      = useState("00:00");
@@ -50,7 +48,7 @@ export default function MeetingPage() {
   useEffect(() => {
     const id = setInterval(() => {
       if (!joinedAtRef.current) return;
-      const s = Math.floor((Date.now() - joinedAtRef.current) / 1000);
+      const s  = Math.floor((Date.now() - joinedAtRef.current) / 1000);
       const mm = String(Math.floor(s / 60)).padStart(2, "0");
       const ss = String(s % 60).padStart(2, "0");
       setElapsed(`${mm}:${ss}`);
@@ -62,16 +60,18 @@ export default function MeetingPage() {
     subRef.current?.perform("signal", msg);
   }, []);
 
-  const { remoteStream, connectionState, handleSignal, replaceVideoTrack } = useWebRTC({
+  const { peers, connectPeer, disconnectPeer, handleSignal, replaceVideoTrack } = useWebRTC({
     localStream,
     iceServers,
-    isInitiator,
-    sessionKey,
     onSignal: sendSignal,
   });
 
-  const handleSignalRef = useRef(handleSignal);
-  useEffect(() => { handleSignalRef.current = handleSignal; });
+  const connectPeerRef    = useRef(connectPeer);
+  const disconnectPeerRef = useRef(disconnectPeer);
+  const handleSignalRef   = useRef(handleSignal);
+  useEffect(() => { connectPeerRef.current    = connectPeer; });
+  useEffect(() => { disconnectPeerRef.current = disconnectPeer; });
+  useEffect(() => { handleSignalRef.current   = handleSignal; });
 
   useEffect(() => {
     if (!meetingId || !user) return;
@@ -92,19 +92,19 @@ export default function MeetingPage() {
           if (rawMsg.type === "presence") {
             if (rawMsg.event === "existing_participants") {
               setParticipants(rawMsg.participants.map((p) => ({ id: p.user_id, name: p.user_name })));
+              rawMsg.participants.forEach((p) => connectPeerRef.current(p.user_id, true));
               return;
             }
             if (rawMsg.event === "joined" && rawMsg.user_id !== user.id) {
               setParticipants((prev) => {
                 if (prev.some((p) => p.id === rawMsg.user_id)) return prev;
-                if (prev.length === 0) setIsInitiator(true);
                 return [...prev, { id: rawMsg.user_id, name: rawMsg.user_name }];
               });
+              connectPeerRef.current(rawMsg.user_id, false);
             }
             if (rawMsg.event === "left") {
               setParticipants((prev) => prev.filter((p) => p.id !== rawMsg.user_id));
-              setIsInitiator(false);
-              setSessionKey((k) => k + 1);
+              disconnectPeerRef.current(rawMsg.user_id);
             }
           }
 
@@ -113,12 +113,7 @@ export default function MeetingPage() {
             rawMsg.type === "answer" ||
             rawMsg.type === "ice_candidate"
           ) {
-            if (rawMsg.from_user_id !== user.id) {
-              setParticipants((prev) =>
-                prev.some((p) => p.id === rawMsg.from_user_id)
-                  ? prev
-                  : [...prev, { id: rawMsg.from_user_id, name: "Unknown" }]
-              );
+            if (rawMsg.from_user_id !== user.id && rawMsg.to_user_id === user.id) {
               handleSignalRef.current(rawMsg);
             }
           }
@@ -133,8 +128,7 @@ export default function MeetingPage() {
               navigate("/dashboard?error=kicked");
             } else {
               setParticipants((prev) => prev.filter((p) => p.id !== rawMsg.user_id));
-              setIsInitiator(false);
-              setSessionKey((k) => k + 1);
+              disconnectPeerRef.current(rawMsg.user_id);
             }
           }
 
@@ -173,7 +167,7 @@ export default function MeetingPage() {
   async function startScreenShare() {
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-      const track = stream.getVideoTracks()[0];
+      const track  = stream.getVideoTracks()[0];
       track.onended = () => stopScreenShare();
       replaceVideoTrack(track);
       screenStreamRef.current = stream;
@@ -199,6 +193,20 @@ export default function MeetingPage() {
     navigate("/dashboard");
   }
 
+  const isHost    = meeting?.host.id === user?.id;
+  const peerList  = [...peers.entries()];
+  const peerCount = peerList.length;
+
+  function participantName(peerId: string) {
+    return participants.find((p) => p.id === peerId)?.name ?? "Participant";
+  }
+
+  function gridColsClass(total: number) {
+    if (total <= 1) return "grid-cols-1";
+    if (total <= 4) return "grid-cols-2";
+    return "grid-cols-3";
+  }
+
   if (mediaError) {
     const cameraInUse = mediaError.toLowerCase().includes("could not start");
     return (
@@ -221,46 +229,91 @@ export default function MeetingPage() {
   return (
     <div className="h-screen bg-slate-900 flex flex-col overflow-hidden">
       <div className="flex-1 flex overflow-hidden">
-      <div className="flex-1 relative flex items-center justify-center p-4">
-        <div className="w-full max-w-3xl relative group">
-          <VideoTile
-            stream={participants.length > 0 ? remoteStream : null}
-            label={participants.length > 0 ? participants[0].name : "Waiting for other participant…"}
-            muted={false}
-          />
-          {meeting?.host.id === user?.id && participants.length > 0 && (
-            <button
-              onClick={() => subRef.current?.perform("kick", { user_id: participants[0].id })}
-              className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1.5 rounded-lg"
-            >
-              Kick
-            </button>
+        <div className="flex-1 relative flex items-center justify-center p-4 overflow-hidden">
+
+          {peerCount === 0 && (
+            <>
+              <div className="w-full max-w-3xl">
+                <VideoTile stream={null} label="Waiting for other participant…" muted={false} />
+              </div>
+              <div className="absolute bottom-6 right-6 w-48 rounded-xl overflow-hidden shadow-2xl border border-slate-700">
+                <VideoTile stream={screenStream ?? localStream} label={user?.name ?? "You"} muted={true} />
+              </div>
+            </>
           )}
+
+          {peerCount === 1 && (
+            <>
+              <div className="w-full max-w-3xl relative group">
+                <VideoTile
+                  stream={peerList[0][1].stream}
+                  label={participantName(peerList[0][0])}
+                  muted={false}
+                />
+                {isHost && (
+                  <button
+                    onClick={() => subRef.current?.perform("kick", { user_id: peerList[0][0] })}
+                    className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1.5 rounded-lg"
+                  >
+                    Kick
+                  </button>
+                )}
+                {peerList[0][1].connectionState !== "connected" && peerList[0][1].stream && (
+                  <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-yellow-600 text-xs px-3 py-1 rounded-full">
+                    {peerList[0][1].connectionState}
+                  </div>
+                )}
+              </div>
+              <div className="absolute bottom-6 right-6 w-48 rounded-xl overflow-hidden shadow-2xl border border-slate-700">
+                <VideoTile stream={screenStream ?? localStream} label={user?.name ?? "You"} muted={true} />
+              </div>
+            </>
+          )}
+
+          {peerCount >= 2 && (
+            <div className={`grid ${gridColsClass(peerCount + 1)} gap-3 w-full`}>
+              {peerList.map(([peerId, peerState]) => (
+                <div key={peerId} className="relative group">
+                  <VideoTile
+                    stream={peerState.stream}
+                    label={participantName(peerId)}
+                    muted={false}
+                  />
+                  {isHost && (
+                    <button
+                      onClick={() => subRef.current?.perform("kick", { user_id: peerId })}
+                      className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1.5 rounded-lg"
+                    >
+                      Kick
+                    </button>
+                  )}
+                  {peerState.connectionState !== "connected" && peerState.stream && (
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-yellow-600 text-xs px-3 py-1 rounded-full">
+                      {peerState.connectionState}
+                    </div>
+                  )}
+                </div>
+              ))}
+              <div>
+                <VideoTile stream={screenStream ?? localStream} label={user?.name ?? "You"} muted={true} />
+              </div>
+            </div>
+          )}
+
         </div>
 
-        <div className="absolute bottom-6 right-6 w-48 rounded-xl overflow-hidden shadow-2xl border border-slate-700">
-          <VideoTile stream={screenStream ?? localStream} label={user?.name ?? "You"} muted={true} />
-        </div>
-
-        {connectionState !== "connected" && remoteStream && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-yellow-600 text-xs px-3 py-1 rounded-full">
-            {connectionState}
-          </div>
-        )}
-      </div>
-
-      <ChatPanel
-        messages={chatMessages}
-        currentUserId={user?.id ?? ""}
-        onSend={(message) => subRef.current?.perform("chat", { message })}
-      />
+        <ChatPanel
+          messages={chatMessages}
+          currentUserId={user?.id ?? ""}
+          onSend={(message) => subRef.current?.perform("chat", { message })}
+        />
       </div>
 
       <Controls
         audioEnabled={audioEnabled}
         videoEnabled={videoEnabled}
         isScreenSharing={!!screenStream}
-        isHost={meeting?.host.id === user?.id}
+        isHost={isHost ?? false}
         muteLocked={muteLocked}
         elapsed={elapsed}
         onToggleAudio={toggleAudio}

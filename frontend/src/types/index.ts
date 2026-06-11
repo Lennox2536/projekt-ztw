@@ -29,10 +29,10 @@ export interface Invite {
 export type CableMessage =
   | { type: "presence"; event: "joined" | "left";          user_id: string; user_name: string; avatar_url: string | null }
   | { type: "presence"; event: "existing_participants";    participants: { user_id: string; user_name: string; avatar_url: string | null }[] }
-  | { type: "offer";          payload: RTCSessionDescriptionInit; from_user_id: string }
-  | { type: "answer";         payload: RTCSessionDescriptionInit; from_user_id: string }
-  | { type: "ice_candidate";  payload: RTCIceCandidateInit;       from_user_id: string }
-  | { type: "screen_sharing"; active: boolean;                    from_user_id: string }
+  | { type: "offer";          payload: RTCSessionDescriptionInit; from_user_id: string; to_user_id: string }
+  | { type: "answer";         payload: RTCSessionDescriptionInit; from_user_id: string; to_user_id: string }
+  | { type: "ice_candidate";  payload: RTCIceCandidateInit;       from_user_id: string; to_user_id: string }
+  | { type: "screen_sharing"; active: boolean;                    from_user_id: string; to_user_id?: string }
   | { type: "chat"; message: string; user_id: string; user_name: string; sent_at: string }
   | { type: "kicked";        user_id: string }
   | { type: "host_mute_all" }

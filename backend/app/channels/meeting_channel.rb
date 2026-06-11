@@ -58,7 +58,8 @@ class MeetingChannel < ApplicationCable::Channel
     ActionCable.server.broadcast("meeting:#{@meeting.id}", {
       type:         data["type"],
       payload:      data["payload"],
-      from_user_id: current_user.id
+      from_user_id: current_user.id,
+      to_user_id:   data["to_user_id"]
     })
   end
 
