@@ -37,7 +37,8 @@ export default function DashboardPage() {
   const acceptedInvites = invites.filter((i) => i.status === "accepted" && i.meeting.status !== "ended");
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white p-6 max-w-2xl mx-auto">
+    <div className="min-h-screen bg-slate-900 text-white">
+    <div className="max-w-2xl mx-auto p-6">
       <header className="flex items-center justify-between mb-8">
         <h1 className="text-2xl font-bold">Meet</h1>
         <div className="flex items-center gap-3">
@@ -154,6 +155,7 @@ export default function DashboardPage() {
           onCreated={load}
         />
       )}
+    </div>
     </div>
   );
 }
