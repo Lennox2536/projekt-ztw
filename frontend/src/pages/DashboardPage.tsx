@@ -14,17 +14,20 @@ export default function DashboardPage() {
   const [invites,      setInvites]      = useState<Invite[]>([]);
   const [copied,       setCopied]       = useState<string | null>(null);
   const [showInvite,   setShowInvite]   = useState(false);
+  const [page,         setPage]         = useState(1);
+  const [totalPages,   setTotalPages]   = useState(1);
 
-  function load() {
-    api.get<Meeting[]>("/meetings").then(setMeetings);
+  function load(p = page) {
+    api.get<{ meetings: Meeting[]; meta: { page: number; total_pages: number } }>(`/meetings?page=${p}`)
+      .then((r) => { setMeetings(r.meetings); setTotalPages(r.meta.total_pages); });
     api.get<Invite[]>("/invites").then(setInvites);
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(page); }, [page]);
 
   async function respondInvite(id: string, action: "accept" | "decline") {
     await api.patch(`/invites/${id}/${action}`, {});
-    load();
+    load(page);
   }
 
   function copyLink(meetingId: string) {
@@ -147,12 +150,32 @@ export default function DashboardPage() {
             </div>
           ))}
         </div>
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-center gap-3 mt-4">
+            <button
+              onClick={() => setPage((p) => p - 1)}
+              disabled={page === 1}
+              className="text-xs bg-slate-700 hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg"
+            >
+              ← Prev
+            </button>
+            <span className="text-xs text-slate-400">{page} / {totalPages}</span>
+            <button
+              onClick={() => setPage((p) => p + 1)}
+              disabled={page === totalPages}
+              className="text-xs bg-slate-700 hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg"
+            >
+              Next →
+            </button>
+          </div>
+        )}
       </section>
 
       {showInvite && (
         <InviteModal
           onClose={() => setShowInvite(false)}
-          onCreated={load}
+          onCreated={() => { setPage(1); load(1); }}
         />
       )}
     </div>

@@ -3,13 +3,28 @@ module Api
     class MeetingsController < ApplicationController
       before_action :set_meeting, only: %i[show end invites]
 
+      PER_PAGE = 5
+
       # GET /api/v1/meetings — meetings the current user hosts
       def index
-        meetings = current_user.hosted_meetings
-          .active_or_scheduled
-          .order(created_at: :desc)
-          .limit(50)
-        render json: meetings.map { |m| meeting_json(m) }
+        scope = current_user.hosted_meetings.active_or_scheduled.order(created_at: :desc)
+
+        if params[:page].present?
+          page     = [params[:page].to_i, 1].max
+          total    = scope.count
+          meetings = scope.limit(PER_PAGE).offset((page - 1) * PER_PAGE)
+          render json: {
+            meetings:    meetings.map { |m| meeting_json(m) },
+            meta: {
+              page:        page,
+              per_page:    PER_PAGE,
+              total_count: total,
+              total_pages: (total.to_f / PER_PAGE).ceil
+            }
+          }
+        else
+          render json: { meetings: scope.map { |m| meeting_json(m) }, meta: nil }
+        end
       end
 
       # POST /api/v1/meetings

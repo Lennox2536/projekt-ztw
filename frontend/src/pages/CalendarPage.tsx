@@ -113,7 +113,7 @@ export default function CalendarPage() {
 
   useEffect(() => {
     Promise.all([
-      api.get<Meeting[]>("/meetings"),
+      api.get<{ meetings: Meeting[] }>("/meetings").then((r) => r.meetings),
       api.get<Invite[]>("/invites"),
     ]).then(([meetings, invites]) => setEvents(toEvents(meetings, invites)));
   }, []);
